@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hill Climbing vs Simulated Annealing</title>
+  </head>
+  <body>
+    <style>
+      /* --- DEFINE DESIGN SYSTEM VARIABLES --- */
+      :root {
+        --font-sans:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        --font-mono:
+          SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+          "Courier New", monospace;
+
+        /* Light Theme (Default) */
+        --color-background-primary: #ffffff;
+        --color-background-secondary: #f8fafc;
+        --color-background-success: #0f766e;
+        --color-background-danger: rgba(239, 68, 68, 0.05);
+
+        --color-border-secondary: #cbd5e1;
+        --color-border-tertiary: #e2e8f0;
+        --color-border-success: #0f766e;
+        --color-border-danger: #ef4444;
+
+        --color-text-primary: #0f172a;
+        --color-text-secondary: #475569;
+        --color-text-tertiary: #64748b;
+        --color-text-success: #ccfbf1;
+        --color-text-danger: #ef4444;
+
+        --border-radius-md: 10px;
+        --box-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
+      }
+
+      /* Dark Theme Auto-Detection */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --color-background-primary: #1e293b;
+          --color-background-secondary: #0f172a;
+          --color-background-success: #0d9488;
+          --color-background-danger: rgba(239, 68, 68, 0.1);
+
+          --color-border-secondary: #475569;
+          --color-border-tertiary: #334155;
+          --color-border-success: #0d9488;
+          --color-border-danger: #f87171;
+
+          --color-text-primary: #f8fafc;
+          --color-text-secondary: #94a3b8;
+          --color-text-tertiary: #64748b;
+          --color-text-success: #f0fdfa;
+          --color-text-danger: #f87171;
+        }
+        body {
+          background-color: #0f172a;
+        }
+      }
+
+      body {
+        margin: 0;
+        padding: 1rem;
+        background-color: var(--color-background-secondary);
+        font-family: var(--font-sans);
+      }
+
+      h2.sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+      .root {
+        padding: 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: var(--color-background-primary);
+        border: 1px solid var(--color-border-tertiary);
+        border-radius: var(--border-radius-md);
+        max-width: 800px;
+        margin: 1rem auto;
+        box-shadow: var(--box-shadow-sm);
+      }
+      .param-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+      .param-block {
+        background: var(--color-background-secondary);
+        border: 0.5px solid var(--color-border-tertiary);
+        border-radius: var(--border-radius-md);
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .param-label {
+        font-size: 12px;
+        color: var(--color-text-secondary);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .param-label span {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+        border: 0.5px solid var(--color-border-secondary);
+        border-radius: 4px;
+        padding: 1px 6px;
+      }
+
+      /* Styling Input Range/Slider */
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 4px;
+        background: var(--color-border-secondary);
+        border-radius: 2px;
+        outline: none;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--color-text-primary);
+        cursor: pointer;
+      }
+
+      .scale-hint {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        color: var(--color-text-tertiary);
+        margin-top: -2px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding-bottom: 12px;
+        border-bottom: 0.5px solid var(--color-border-tertiary);
+      }
+      .btn {
+        cursor: pointer;
+        padding: 6px 14px;
+        border-radius: var(--border-radius-md);
+        border: 0.5px solid var(--color-border-secondary);
+        background: var(--color-background-primary);
+        color: var(--color-text-primary);
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s;
+      }
+      .btn:hover {
+        background: var(--color-background-secondary);
+      }
+      .btn-run {
+        background: var(--color-background-success);
+        color: var(--color-text-success);
+        border-color: var(--color-border-success);
+      }
+      .btn-run:hover {
+        opacity: 0.85;
+      }
+      .btn-run:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .btn-reset {
+        color: var(--color-text-secondary);
+      }
+      .btn-reset:hover {
+        color: var(--color-text-danger);
+        border-color: var(--color-border-danger);
+        background: var(--color-background-danger);
+      }
+      .legend-row {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        padding: 6px 10px;
+        background: var(--color-background-secondary);
+        border: 0.5px solid var(--color-border-tertiary);
+        border-radius: var(--border-radius-md);
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--color-text-secondary);
+      }
+      .ldot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      #cv {
+        width: 100%;
+        display: block;
+        background: var(--color-background-primary);
+        border: 0.5px solid var(--color-border-tertiary);
+        border-radius: var(--border-radius-md);
+      }
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 8px;
+      }
+      .stat {
+        background: var(--color-background-secondary);
+        border: 0.5px solid var(--color-border-tertiary);
+        border-radius: var(--border-radius-md);
+        padding: 10px 12px;
+      }
+      .stat-lbl {
+        font-size: 11px;
+        color: var(--color-text-tertiary);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 3px;
+      }
+      .stat-val {
+        font-size: 17px;
+        font-weight: 500;
+        font-family: var(--font-mono);
+        color: var(--color-text-primary);
+      }
+      .stat-val.hc {
+        color: #e24b4a;
+      }
+      .stat-val.sa {
+        color: #1d9e75;
+      }
+      .stat-val.gmax {
+        color: #ef9f27;
+      }
+      .stat-val.good {
+        color: #1d9e75;
+      }
+      .status-bar {
+        font-size: 12.5px;
+        color: var(--color-text-secondary);
+        padding: 8px 12px;
+        background: var(--color-background-secondary);
+        border-left: 2.5px solid #1d9e75;
+        border-radius: 0 var(--border-radius-md) var(--border-radius-md) 0;
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.8;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .good {
+        animation: pulse 1.5s infinite;
+      }
+    </style>
+
+    <div class="root">
+      <h2 class="sr-only">
+        Visualisasi interaktif Hill Climbing vs Simulated Annealing pada lanskap
+        fungsi dengan parameter yang dapat diatur.
+      </h2>
+
+      <div class="param-grid">
+        <div class="param-block">
+          <div class="param-label">
+            Laju pendinginan SA <span id="lCool">0.998</span>
+          </div>
+          <input
+            type="range"
+            id="sCool"
+            min="980"
+            max="999"
+            value="998"
+            step="1"
+          />
+          <div class="scale-hint"><span>cepat</span><span>lambat</span></div>
+        </div>
+        <div class="param-block">
+          <div class="param-label">
+            Ukuran langkah SA <span id="lStep">30</span> px
+          </div>
+          <input type="range" id="sStep" min="8" max="80" value="30" step="1" />
+          <div class="scale-hint"><span>kecil</span><span>besar</span></div>
+        </div>
+        <div class="param-block">
+          <div class="param-label">
+            Suhu awal SA <span id="lTemp">1.0</span>
+          </div>
+          <input type="range" id="sTemp" min="1" max="10" value="10" step="1" />
+          <div class="scale-hint"><span>rendah</span><span>tinggi</span></div>
+        </div>
+        <div class="param-block">
+          <div class="param-label">
+            Kecepatan animasi <span id="lSpeed">3</span>×
+          </div>
+          <input type="range" id="sSpeed" min="1" max="8" value="3" step="1" />
+          <div class="scale-hint"><span>lambat</span><span>cepat</span></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn-run" id="btnRun" onclick="startAnim()">
+          Jalankan
+        </button>
+        <button class="btn btn-reset" onclick="resetAll()">Reset</button>
+        <span style="font-size: 12px; color: var(--color-text-tertiary)"
+          >Ubah parameter → jalankan ulang untuk bereksperimen</span
+        >
+      </div>
+
+      <div class="legend-row">
+        <div class="legend-item">
+          <div class="ldot" style="background: #e24b4a"></div>
+          Hill Climbing
+        </div>
+        <div class="legend-item">
+          <div class="ldot" style="background: #1d9e75"></div>
+          Simulated Annealing
+        </div>
+        <div class="legend-item">
+          <div
+            class="ldot"
+            style="background: #ef9f27; border: 2px solid #ba7517"
+          ></div>
+          Global max
+        </div>
+        <div class="legend-item">
+          <div
+            class="ldot"
+            style="background: transparent; border: 2px dashed #e24b4a"
+          ></div>
+          Posisi final HC
+        </div>
+        <div class="legend-item">
+          <div
+            class="ldot"
+            style="background: transparent; border: 2px dashed #1d9e75"
+          ></div>
+          Posisi final SA
+        </div>
+      </div>
+
+      <canvas id="cv" width="680" height="280"></canvas>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-lbl">HC — nilai terbaik</div>
+          <div class="stat-val hc" id="vHC">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">SA — nilai terbaik</div>
+          <div class="stat-val sa" id="vSA">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">Suhu SA sekarang</div>
+          <div class="stat-val" id="vTemp">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">Global max</div>
+          <div class="stat-val gmax" id="vGMax">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">SA capai global?</div>
+          <div class="stat-val" id="vFound">—</div>
+        </div>
+      </div>
+
+      <div class="status-bar" id="statusMsg">
+        Atur parameter di atas, lalu klik Jalankan.
+      </div>
+    </div>
+
+    <script>
+      const cv = document.getElementById("cv");
+      const ctx = cv.getContext("2d");
+      const W = cv.width,
+        H = cv.height;
+      const PAD = { top: 28, bottom: 34, left: 28, right: 18 };
+      const CW = W - PAD.left - PAD.right,
+        CH = H - PAD.top - PAD.bottom;
+
+      function landscape(x) {
+        const t = x / W;
+        return (
+          0.18 * Math.sin(t * Math.PI * 2.5) +
+          0.22 * Math.sin(t * Math.PI * 5.3 + 1.1) +
+          0.14 * Math.sin(t * Math.PI * 9.7 + 0.4) +
+          0.1 * Math.sin(t * Math.PI * 14.2 + 2.1) +
+          0.06 * Math.sin(t * Math.PI * 20.5 + 0.8) +
+          0.3 * Math.exp(-((t - 0.72) ** 2) / 0.005) +
+          0.08 * Math.exp(-((t - 0.18) ** 2) / 0.003) +
+          0.05 * Math.exp(-((t - 0.45) ** 2) / 0.002)
+        );
+      }
+
+      const NP = 500;
+      const xs = Array.from(
+        { length: NP },
+        (_, i) => PAD.left + (i / (NP - 1)) * CW,
+      );
+      const yvs = xs.map((x) => landscape(x));
+      const minY = Math.min(...yvs),
+        maxY = Math.max(...yvs),
+        rng = maxY - minY;
+      const globalMaxX = xs[yvs.indexOf(maxY)];
+
+      function toCY(v) {
+        return PAD.top + CH - ((v - minY) / rng) * CH * 0.88 - CH * 0.05;
+      }
+      function getV(cx) {
+        return landscape(cx);
+      }
+      const globalMaxCY = toCY(maxY);
+
+      const isDark = matchMedia("(prefers-color-scheme: dark)").matches;
+
+      let animId = null,
+        hc = {},
+        sa = {};
+
+      function getParams() {
+        return {
+          cool: parseInt(document.getElementById("sCool").value) / 1000,
+          step: parseInt(document.getElementById("sStep").value),
+          temp: parseInt(document.getElementById("sTemp").value),
+          speed: parseInt(document.getElementById("sSpeed").value),
+        };
+      }
+
+      ["sCool", "sStep", "sTemp", "sSpeed"].forEach((id) => {
+        document.getElementById(id).addEventListener("input", () => {
+          const v = document.getElementById(id).value;
+          const lids = {
+            sCool: "lCool",
+            sStep: "lStep",
+            sTemp: "lTemp",
+            sSpeed: "lSpeed",
+          };
+          const fmts = {
+            sCool: (v) => (parseInt(v) / 1000).toFixed(3),
+            sStep: (v) => v,
+            sTemp: (v) => (parseInt(v) / 10).toFixed(1),
+            sSpeed: (v) => v,
+          };
+          document.getElementById(lids[id]).textContent = fmts[id](v);
+        });
+      });
+
+      function resetAll() {
+        if (animId) cancelAnimationFrame(animId);
+        animId = null;
+        document.getElementById("btnRun").disabled = false;
+        const startX = PAD.left + CW * 0.3;
+        const sv = getV(startX);
+        hc = {
+          x: startX,
+          path: [{ x: startX, y: toCY(sv) }],
+          done: false,
+          bestX: startX,
+          bestV: sv,
+        };
+        const p = getParams();
+        sa = {
+          x: startX,
+          path: [{ x: startX, y: toCY(sv) }],
+          done: false,
+          bestX: startX,
+          bestV: sv,
+          temp: p.temp,
+        };
+        updateStats();
+        document.getElementById("statusMsg").textContent =
+          "Atur parameter di atas, lalu klik Jalankan.";
+        draw();
+      }
+
+      function stepHC() {
+        if (hc.done) return;
+        const step = 8;
+        const cv2 = getV(hc.x);
+        let bx = hc.x,
+          bv = cv2;
+        for (let d of [-step, step]) {
+          const nx = hc.x + d;
+          if (nx < PAD.left || nx > PAD.left + CW) continue;
+          const nv = getV(nx);
+          if (nv > bv) {
+            bv = nv;
+            bx = nx;
+          }
+        }
+        if (bx === hc.x) {
+          hc.done = true;
+          return;
+        }
+        hc.x = bx;
+        if (bv > hc.bestV) {
+          hc.bestV = bv;
+          hc.bestX = bx;
+        }
+        hc.path.push({ x: hc.x, y: toCY(getV(hc.x)) });
+      }
+
+      function stepSA(p) {
+        if (sa.done) return;
+        const adaptStep = p.step * (0.3 + 0.7 * Math.min(sa.temp / p.temp, 1));
+        const jitter = (Math.random() - 0.5) * 2 * adaptStep;
+        const nx = Math.max(PAD.left, Math.min(PAD.left + CW, sa.x + jitter));
+        const cv2 = getV(sa.x),
+          nv = getV(nx);
+        const delta = nv - cv2;
+        const T = sa.temp;
+        if (delta > 0 || Math.random() < Math.exp(delta / (T * 0.12 + 0.001)))
+          sa.x = nx;
+        if (getV(sa.x) > sa.bestV) {
+          sa.bestV = getV(sa.x);
+          sa.bestX = sa.x;
+        }
+        sa.temp *= p.cool;
+        if (sa.temp < 0.001) sa.done = true;
+        sa.path.push({ x: sa.x, y: toCY(getV(sa.x)) });
+      }
+
+      function drawScene() {
+        ctx.clearRect(0, 0, W, H);
+        const fillClr = isDark ? "rgba(30,60,80,0.2)" : "rgba(55,138,221,0.07)";
+        const lineClr = isDark
+          ? "rgba(120,180,240,0.65)"
+          : "rgba(23,95,165,0.5)";
+        ctx.beginPath();
+        ctx.moveTo(xs[0], toCY(yvs[0]));
+        for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], toCY(yvs[i]));
+        ctx.lineTo(xs[xs.length - 1], PAD.top + CH);
+        ctx.lineTo(xs[0], PAD.top + CH);
+        ctx.closePath();
+        ctx.fillStyle = fillClr;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(xs[0], toCY(yvs[0]));
+        for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], toCY(yvs[i]));
+        ctx.strokeStyle = lineClr;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(239,159,39,0.12)";
+        ctx.beginPath();
+        ctx.arc(globalMaxX, globalMaxCY, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#EF9F27";
+        ctx.beginPath();
+        ctx.arc(globalMaxX, globalMaxCY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#BA7517";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = isDark ? "#FAC775" : "#633806";
+        ctx.font = "11px var(--font-sans,sans-serif)";
+        ctx.textAlign = "center";
+        ctx.fillText("global max", globalMaxX, globalMaxCY - 14);
+
+        ctx.strokeStyle = isDark
+          ? "rgba(255,255,255,0.06)"
+          : "rgba(0,0,0,0.06)";
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(PAD.left, PAD.top + CH);
+        ctx.lineTo(PAD.left + CW, PAD.top + CH);
+        ctx.stroke();
+      }
+
+      function drawPath(path, color) {
+        if (path.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function drawAgent(x, v, color, label, done, bestX, bestV) {
+        const cy = toCY(v);
+        ctx.beginPath();
+        ctx.arc(x, cy, 7, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = isDark
+          ? "rgba(255,255,255,0.55)"
+          : "rgba(255,255,255,0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = isDark
+          ? "rgba(240,240,240,0.9)"
+          : "rgba(20,20,20,0.85)";
+        ctx.font = "bold 10px var(--font-sans,sans-serif)";
+        ctx.textAlign = "center";
+        ctx.fillText(label, x, cy - 12);
+        if (done) {
+          ctx.beginPath();
+          ctx.arc(bestX, toCY(bestV), 12, 0, Math.PI * 2);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      function draw() {
+        drawScene();
+        drawPath(hc.path, "#E24B4A");
+        drawAgent(
+          hc.x,
+          getV(hc.x),
+          "#E24B4A",
+          "HC",
+          hc.done,
+          hc.bestX,
+          hc.bestV,
+        );
+        drawPath(sa.path, "#1D9E75");
+        drawAgent(
+          sa.x,
+          getV(sa.x),
+          "#1D9E75",
+          "SA",
+          sa.done,
+          sa.bestX,
+          sa.bestV,
+        );
+      }
+
+      function updateStats() {
+        const gPct = (((maxY - minY) / rng) * 100).toFixed(1);
+        const hPct = (((hc.bestV - minY) / rng) * 100).toFixed(1);
+        const sPct = (((sa.bestV - minY) / rng) * 100).toFixed(1);
+        document.getElementById("vGMax").textContent = gPct + "%";
+        document.getElementById("vHC").textContent =
+          hc.path.length > 0 ? hPct + "%" : "—";
+        document.getElementById("vSA").textContent =
+          sa.path.length > 0 ? sPct + "%" : "—";
+        document.getElementById("vTemp").textContent =
+          sa.path.length > 0 ? sa.temp.toFixed(3) : "—";
+        const dist = Math.abs(sa.bestX - globalMaxX);
+        const found = dist < CW * 0.06;
+        const vFound = document.getElementById("vFound");
+        if (sa.path.length > 0) {
+          vFound.textContent = found ? "Ya!" : "Belum";
+          vFound.className = "stat-val" + (found ? " good" : "");
+        } else {
+          vFound.textContent = "—";
+          vFound.className = "stat-val";
+        }
+        let msg = "";
+        if (hc.done && sa.done) {
+          msg = found
+            ? "SA berhasil menemukan global max! HC berhenti di optimum lokal."
+            : "SA belum sampai global max — coba turunkan laju pendinginan atau perbesar langkah.";
+        } else if (!hc.done || !sa.done) {
+          const p = getParams();
+          if (sa.temp > p.temp * 0.5)
+            msg = "SA: suhu tinggi — eksplorasi acak lebar.";
+          else if (sa.temp > p.temp * 0.1)
+            msg = "SA: suhu sedang — mulai fokus ke area yang lebih baik.";
+          else msg = "SA: suhu rendah — hampir konvergen.";
+        }
+        document.getElementById("statusMsg").textContent = msg;
+      }
+
+      function startAnim() {
+        if (animId) return;
+        document.getElementById("btnRun").disabled = true;
+        const p = getParams();
+        sa.temp = p.temp;
+        function loop() {
+          for (let s = 0; s < p.speed; s++) {
+            stepHC();
+            stepSA(p);
+          }
+          draw();
+          updateStats();
+          if (!hc.done || !sa.done) {
+            animId = requestAnimationFrame(loop);
+          } else {
+            animId = null;
+            draw();
+            updateStats();
+          }
+        }
+        animId = requestAnimationFrame(loop);
+      }
+
+      resetAll();
+    </script>
+  </body>
+</html>
